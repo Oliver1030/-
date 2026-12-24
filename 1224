@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>你藥乖乖吃 — 智慧藥盒照護管理系統 (USB Arduino 版)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap');
+    body {
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f3f7f6;
+      color: #1e293b;
+      margin: 0;
+    }
+    .main-screen { display: none !important; }
+    .main-screen.active-screen { display: flex !important; }
+    .sub-page { display: none; }
+    .sub-page.active-sub { display: block; animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes redAlertPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); background-color: #ef4444; }
+      50% { box-shadow: 0 0 24px 8px rgba(239, 68, 68, 0.45); background-color: #dc2626; }
+    }
+    .pillbox-red-led { animation: redAlertPulse 1.1s infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== 1. 登入 / 註冊主畫面 (view-auth) ==================== -->
+  <div id="view-auth" class="main-screen min-h-screen w-full items-center justify-center p-4 sm:p-6 bg-[#111213] text-slate-100">
+    <div class="max-w-md w-full bg-[#1b1c1e] rounded-3xl border border-white/10 shadow-2xl p-7 sm:p-8 space-y-6">
+      <div class="flex items-center justify-between border-b border-white/10 pb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-teal-600 text-white flex items-center justify-center shadow-md">
+            <i class="fa-solid fa-pills text-lg text-amber-300"></i>
+          </div>
+          <div>
+            <h1 class="text-lg font-black tracking-wide text-white">你藥乖乖吃</h1>
+            <p class="text-[11px] text-slate-400">首次使用註冊與帳號驗證</p>
+          </div>
+        </div>
+        <span id="auth-step-indicator" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/10 text-teal-300">步驟 1 / 4</span>
+      </div>
+
+      <!-- 步驟 1：入口 -->
+      <div id="auth-step-entry" class="space-y-4">
+        <div class="space-y-2.5">
+          <button type="button" onclick="startProviderAuth('Google')" class="w-full py-3.5 px-4 rounded-xl bg-[#2a2b2e] hover:bg-[#34363a] border border-white/10 text-white font-semibold text-sm flex items-center justify-center gap-3 transition cursor-pointer">
+            <i class="fa-brands fa-google text-amber-300"></i><span>使用 Google 繼續</span>
+          </button>
+          <button type="button" onclick="startProviderAuth('Apple')" class="w-full py-3.5 px-4 rounded-xl bg-[#2a2b2e] hover:bg-[#34363a] border border-white/10 text-white font-semibold text-sm flex items-center justify-center gap-3 transition cursor-pointer">
+            <i class="fa-brands fa-apple text-lg"></i><span>使用 Apple 繼續</span>
+          </button>
+        </div>
+        <div class="flex items-center gap-3 py-1">
+          <div class="h-px bg-white/10 flex-1"></div>
+          <span class="text-xs text-slate-400">或</span>
+          <div class="h-px bg-white/10 flex-1"></div>
+        </div>
+        <form id="email-entry-form" class="space-y-3">
+          <input type="email" id="entry-email" required placeholder="輸入您的電子郵件" class="w-full px-4 py-3.5 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white placeholder:text-slate-500">
+          <input type="password" id="entry-password" required minlength="6" placeholder="設定或輸入您的密碼（至少 6 碼）" class="w-full px-4 py-3.5 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white placeholder:text-slate-500">
+          <button type="button" id="btn-remember-entry" onclick="toggleRememberMe()" class="w-full py-2.5 px-4 rounded-xl bg-[#26272a] hover:bg-[#303236] border border-white/15 text-xs font-bold flex items-center justify-between transition cursor-pointer">
+            <span class="flex items-center gap-2 text-slate-200">
+              <i id="icon-remember-entry" class="fa-regular fa-square text-slate-400 text-sm"></i>
+              <span>記住我（下次直接進入藥盒）</span>
+            </span>
+            <span id="badge-remember-entry" class="px-2 py-0.5 rounded-full bg-white/10 text-slate-400">未啟用</span>
+          </button>
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-white hover:bg-slate-200 text-slate-900 font-bold text-sm transition cursor-pointer">使用電子郵件繼續</button>
+        </form>
+        <div class="pt-3 border-t border-white/10 text-center space-y-2">
+          <button type="button" onclick="switchAuthStep('login-existing')" class="text-xs text-teal-300 hover:text-teal-200 font-semibold underline underline-offset-4 cursor-pointer">已經有本機註冊帳號？點此直接登入</button>
+          <div>
+            <button type="button" onclick="quickGuestEnter()" class="text-xs text-amber-300 hover:text-amber-200 underline cursor-pointer">快速免註冊進入測試（Arduino USB 實驗模式）</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 步驟 2：驗證碼 -->
+      <div id="auth-step-verify" class="hidden space-y-5 text-center">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center text-2xl">
+          <i class="fa-solid fa-paper-plane"></i>
+        </div>
+        <div class="space-y-1.5">
+          <h2 class="text-2xl font-bold text-white">請查看您的電子郵件</h2>
+          <p id="verify-email-display" class="text-sm font-bold text-teal-300 break-all"></p>
+          <p class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/20 rounded-xl py-2 px-3 mt-2">
+            實驗驗證碼：<span id="generated-otp-code" class="font-mono font-black tracking-widest"></span>
+          </p>
+        </div>
+        <div class="space-y-2 text-left">
+          <label class="block text-xs font-semibold text-slate-300">輸入驗證碼</label>
+          <input type="text" id="verify-otp-input" maxlength="6" placeholder="輸入 6 位數驗證碼" class="w-full px-4 py-3 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-center text-base font-mono tracking-[0.35em] text-white">
+        </div>
+        <button type="button" onclick="confirmVerificationCode()" class="w-full py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black transition cursor-pointer">驗證並繼續</button>
+      </div>
+
+      <!-- 步驟 3：條款 -->
+      <div id="auth-step-terms" class="hidden space-y-5">
+        <h2 class="text-xl font-bold text-white text-center">條款與隱私確認</h2>
+        <div class="space-y-3 bg-[#26272a] p-4 rounded-2xl border border-white/10 text-xs text-slate-200">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="agree-terms-required" class="mt-0.5 w-4 h-4 accent-teal-400 shrink-0">
+            <span>我同意「你藥乖乖吃」的使用條款與政策，並確認已年滿 18 歲。</span>
+          </label>
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="agree-marketing-optional" class="mt-0.5 w-4 h-4 accent-teal-400 shrink-0">
+            <span class="text-slate-300">訂閱不定期的用藥衛教通知（選填）</span>
+          </label>
+        </div>
+        <button type="button" onclick="submitTermsAgreement()" class="w-full py-3.5 rounded-xl bg-white hover:bg-slate-200 text-slate-900 font-black text-sm transition cursor-pointer">建立帳戶</button>
+      </div>
+
+      <!-- 步驟 4：建立個人檔案 -->
+      <div id="auth-step-profile" class="hidden space-y-5">
+        <h2 class="text-2xl font-bold text-white text-center">您的名字是什麼？</h2>
+        <form id="profile-setup-form" class="space-y-3.5">
+          <input type="text" id="setup-name" required placeholder="姓名 / 稱呼 *" class="w-full px-4 py-3 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white">
+          <input type="tel" id="setup-phone" required placeholder="聯絡電話 *" class="w-full px-4 py-3 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white">
+          <input type="email" id="setup-email" required placeholder="電子郵件 *" class="w-full px-4 py-3 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white">
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-sm transition cursor-pointer">完成並進入藥盒</button>
+        </form>
+      </div>
+
+      <!-- 既有帳號登入 -->
+      <div id="auth-step-login-existing" class="hidden space-y-4">
+        <h2 class="text-xl font-bold text-white text-center">登入已建立的帳號</h2>
+        <form id="existing-login-form" class="space-y-3">
+          <input type="email" id="existing-email" required placeholder="輸入已註冊的電子郵件" class="w-full px-4 py-3 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white">
+          <input type="password" id="existing-password" required placeholder="輸入密碼" class="w-full px-4 py-3 rounded-xl bg-[#26272a] border border-white/15 focus:border-teal-400 outline-none text-sm text-white">
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-sm transition cursor-pointer">登入並進入藥盒</button>
+        </form>
+        <div class="text-center">
+          <button type="button" onclick="switchAuthStep('entry')" class="text-xs text-slate-400 hover:text-white underline cursor-pointer">← 返回首次註冊流程</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 系統工作台主畫面 (view-app) ==================== -->
+  <div id="view-app" class="main-screen min-h-screen w-full flex-col bg-[#f3f7f6]">
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3.5">
+          <button type="button" onclick="openSubPage('page-home')" class="flex items-center gap-3 text-left group cursor-pointer">
+            <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shadow-sm group-hover:bg-teal-700 transition">
+              <i class="fa-solid fa-pills text-lg text-amber-300"></i>
+            </div>
+            <div>
+              <h1 class="text-xl font-black text-slate-800 tracking-tight leading-none">你藥乖乖吃</h1>
+              <span class="text-[11px] text-teal-600 font-semibold">智慧藥盒照護端 (USB 版)</span>
+            </div>
+          </button>
+          <span class="hidden sm:inline-block h-6 w-px bg-slate-200 mx-1"></span>
+          <div id="header-elder-badge" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="current-elder-label">尚未連接智慧藥盒</span>
+          </div>
+        </div>
+        <div class="relative">
+          <button type="button" id="avatar-menu-btn" onclick="toggleAvatarDropdown(event)" class="flex items-center gap-2.5 pl-3 pr-2 py-1.5 rounded-full bg-slate-100 hover:bg-teal-50 border border-slate-200 hover:border-teal-300 transition cursor-pointer">
+            <div class="text-right hidden md:block">
+              <div id="header-caregiver-name" class="text-xs font-bold text-slate-800">照護者</div>
+              <div class="text-[10px] text-slate-500">點擊切換長輩 / 設定</div>
+            </div>
+            <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-teal-600 to-emerald-500 text-white font-bold flex items-center justify-center shadow-xs">
+              <i class="fa-solid fa-user-nurse text-sm"></i>
+            </div>
+          </button>
+          <div id="avatar-dropdown" class="hidden absolute right-0 mt-2.5 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-3 z-50">
+            <div class="px-4 pb-2.5 border-b border-slate-100">
+              <p class="text-xs font-bold text-slate-400">長輩照顧號碼切換</p>
+            </div>
+            <div id="elder-switch-list" class="py-1.5 px-2 space-y-1"></div>
+            <div class="my-1.5 border-t border-slate-100"></div>
+            <div class="px-2 space-y-1">
+              <button type="button" onclick="openSubPage('page-account'); closeAvatarDropdown();" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-slate-700 hover:bg-slate-100 font-medium cursor-pointer">
+                <i class="fa-solid fa-gear text-slate-500 w-4 text-center"></i><span>帳號與藥盒設定</span>
+              </button>
+              <button type="button" onclick="logoutToAuth()" class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer">
+                <i class="fa-solid fa-right-from-bracket w-4 text-center"></i><span>登出帳號</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-6 py-8 pb-28">
+      <!-- 子頁面 1：首頁 -->
+      <section id="page-home" class="sub-page active-sub space-y-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div>
+            <h2 id="home-greeting-title" class="text-xl font-bold text-slate-800">尚未連接長輩智慧藥盒</h2>
+            <p id="home-greeting-subtitle" class="text-sm text-slate-500 mt-1">請直接進入「智慧藥盒控制台」透過 USB 數據線連線 Arduino UNO。</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="openSubPage('page-dispense')" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer">
+              <i class="fa-solid fa-plug mr-1"></i> 前往連線 Arduino 與排程
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
+          <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-calendar-check"></i></div>
+                <div>
+                  <h3 class="text-lg font-bold text-slate-800">提醒事件</h3>
+                  <p class="text-xs text-slate-400">可向下滑動檢視所有回診行程</p>
+                </div>
+              </div>
+              <button type="button" onclick="addNewReminderPrompt()" class="text-xs font-bold text-teal-600 hover:text-teal-700 bg-teal-50 px-3 py-1.5 rounded-lg cursor-pointer">+ 新增提醒</button>
+            </div>
+            <div id="reminder-scroll-list" class="custom-scroll overflow-y-auto max-h-72 pr-2 space-y-3 flex-1"></div>
+          </div>
+
+          <div class="lg:col-span-6 bg-gradient-to-br from-teal-600 to-emerald-700 rounded-3xl shadow-md p-7 text-white flex flex-col justify-between relative overflow-hidden group">
+            <div>
+              <span class="px-3 py-1 rounded-full bg-white/15 text-xs font-bold tracking-wide">SMART PILLBOX DEVICE</span>
+              <h3 class="text-2xl font-black mt-3 mb-1">智慧藥盒</h3>
+              <p class="text-sm text-teal-100">點擊進入「關於藥盒」設定放藥時間、Arduino USB 連線與 AI 語音</p>
+            </div>
+            <button type="button" onclick="openSubPage('page-pillbox')" class="my-6 w-full bg-white/95 hover:bg-white text-slate-800 rounded-2xl p-6 shadow-lg border-2 border-transparent hover:border-amber-300 transition-all transform hover:-translate-y-1 text-left cursor-pointer">
+              <div class="flex items-center gap-5">
+                <div class="w-28 h-24 rounded-2xl bg-teal-50 border border-teal-200 flex flex-col items-center justify-center shrink-0 p-2">
+                  <div class="grid grid-cols-3 gap-1.5 w-full">
+                    <div class="h-5 rounded bg-teal-500/80 flex items-center justify-center text-[9px] text-white font-bold">早</div>
+                    <div class="h-5 rounded bg-amber-400 flex items-center justify-center text-[9px] text-slate-900 font-bold">午</div>
+                    <div class="h-5 rounded bg-indigo-500/80 flex items-center justify-center text-[9px] text-white font-bold">晚</div>
+                  </div>
+                  <div id="home-live-clock" class="mt-2 w-full h-7 rounded-lg bg-slate-800 flex items-center justify-center text-[11px] text-emerald-400 font-mono">--:--</div>
+                </div>
+                <div class="flex-1">
+                  <span id="card-box-serial" class="text-xs font-bold text-teal-600">USB 數據線直連模式</span>
+                  <div class="text-lg font-black text-slate-800 mt-1">進入智慧藥盒控制台</div>
+                  <p class="text-xs text-slate-500 mt-1">包含：放藥排程、Arduino 控制、AI語音、記錄</p>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 子頁面 2：關於藥盒 -->
+      <section id="page-pillbox" class="sub-page space-y-6">
+        <div class="flex items-center justify-between bg-white px-6 py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center gap-4">
+            <button type="button" onclick="openSubPage('page-home')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer">
+              <i class="fa-solid fa-arrow-left"></i><span>回上一頁</span>
+            </button>
+            <div>
+              <h2 class="text-xl font-black text-slate-800">關於藥盒</h2>
+              <p id="pillbox-subtitle" class="text-xs text-slate-500">管理四格智慧藥盒功能</p>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <button type="button" onclick="openSubPage('page-dispense')" class="bg-white hover:bg-teal-50/40 rounded-3xl p-7 border-2 border-slate-200/80 hover:border-teal-500 shadow-sm text-left flex items-start gap-5 cursor-pointer">
+            <div class="w-16 h-16 rounded-2xl bg-teal-600 text-white flex flex-col items-center justify-center shrink-0"><span class="text-xs font-bold">①</span><i class="fa-solid fa-tablets text-2xl"></i></div>
+            <div><h3 class="text-xl font-black text-slate-800">① 放藥與 Arduino 連線</h3><p class="text-sm text-slate-500 mt-2">透過 USB 連接 Arduino UNO，設定早/午/晚吃藥期限並測試 D2~D5 LED 與蜂鳴器。</p></div>
+          </button>
+          <button type="button" onclick="openSubPage('page-ai-voice')" class="bg-white hover:bg-amber-50/40 rounded-3xl p-7 border-2 border-slate-200/80 hover:border-amber-500 shadow-sm text-left flex items-start gap-5 cursor-pointer">
+            <div class="w-16 h-16 rounded-2xl bg-amber-500 text-white flex flex-col items-center justify-center shrink-0"><span class="text-xs font-bold">②</span><i class="fa-solid fa-microphone-lines text-2xl"></i></div>
+            <div><h3 class="text-xl font-black text-slate-800">② AI 語音</h3><p class="text-sm text-slate-500 mt-2">選擇女兒、兒子、孫子或孫女語音提醒長輩吃藥。</p></div>
+          </button>
+          <button type="button" onclick="openSubPage('page-records')" class="bg-white hover:bg-sky-50/40 rounded-3xl p-7 border-2 border-slate-200/80 hover:border-sky-500 shadow-sm text-left flex items-start gap-5 cursor-pointer">
+            <div class="w-16 h-16 rounded-2xl bg-sky-600 text-white flex flex-col items-center justify-center shrink-0"><span class="text-xs font-bold">③</span><i class="fa-solid fa-clipboard-list text-2xl"></i></div>
+            <div><h3 class="text-xl font-black text-slate-800">③ 記錄</h3><p class="text-sm text-slate-500 mt-2">檢視每日開盒紀錄與一週/一個月統計表。</p></div>
+          </button>
+          <button type="button" onclick="openSubPage('page-account')" class="bg-white hover:bg-indigo-50/40 rounded-3xl p-7 border-2 border-slate-200/80 hover:border-indigo-500 shadow-sm text-left flex items-start gap-5 cursor-pointer">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex flex-col items-center justify-center shrink-0"><span class="text-xs font-bold">④</span><i class="fa-solid fa-users text-2xl"></i></div>
+            <div><h3 class="text-xl font-black text-slate-800">④ 帳號與長輩管理</h3><p class="text-sm text-slate-500 mt-2">管理長輩資料與家庭共享設定。</p></div>
+          </button>
+        </div>
+      </section>
+
+      <!-- 子頁面 3：放藥排程設定（頁面 A + Arduino USB 數據線控制） -->
+      <section id="page-dispense" class="sub-page space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white px-6 py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center gap-4">
+            <button type="button" onclick="openSubPage('page-pillbox')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer">
+              <i class="fa-solid fa-arrow-left"></i><span>回關於藥盒</span>
+            </button>
+            <div>
+              <h2 class="text-xl font-black text-slate-800">放藥排程設定（頁面 A）</h2>
+              <p class="text-xs text-slate-500 mt-0.5">時間到將透過 USB 自動觸發 Arduino 對應 LED 燈（早=D2, 午=D3, 晚=D4, 特殊=D5）與蜂鳴器（D8）</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="triggerMissedDoseAlert()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm flex items-center gap-2 cursor-pointer">
+              <i class="fa-solid fa-triangle-exclamation"></i><span>模擬逾時未吃藥警報</span>
+            </button>
+            <button type="button" id="reset-led-btn" onclick="resetPillboxAlert()" class="hidden px-3.5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs cursor-pointer">解除紅燈</button>
+          </div>
+        </div>
+
+        <!-- 智慧藥盒狀態燈號與 Arduino USB 數據線控制列 -->
+        <div id="pillbox-live-banner" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div id="pillbox-led-indicator" class="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <i class="fa-solid fa-lightbulb text-xl"></i>
+            </div>
+            <div>
+              <span id="pillbox-led-status-text" class="font-bold text-slate-800">藥盒燈號狀態：正常待命（綠燈）</span>
+              <p id="pillbox-led-desc" class="text-xs text-slate-500 mt-0.5">
+                請先點擊右側「連線 Arduino (USB)」，即可透過數據線控制麵包板上的 4 顆 LED 與無源蜂鳴器。
+              </p>
+            </div>
+          </div>
+
+          <!-- Arduino USB 連線與 4 格手動測試區 -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-arduino-connect" onclick="toggleArduinoSerial()"
+              class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-xs cursor-pointer">
+              🔌 連線 Arduino (USB)
+            </button>
+            <button type="button" onclick="sendArduinoCmd('1')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-teal-100 text-slate-700 font-bold text-xs cursor-pointer">測1(D2)</button>
+            <button type="button" onclick="sendArduinoCmd('2')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-teal-100 text-slate-700 font-bold text-xs cursor-pointer">測2(D3)</button>
+            <button type="button" onclick="sendArduinoCmd('3')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-teal-100 text-slate-700 font-bold text-xs cursor-pointer">測3(D4)</button>
+            <button type="button" onclick="sendArduinoCmd('4')" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-teal-100 text-slate-700 font-bold text-xs cursor-pointer">測4(D5)</button>
+            <button type="button" onclick="sendArduinoCmd('0')" class="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs cursor-pointer">關閉燈/聲</button>
+          </div>
+        </div>
+
+        <!-- 一週七天表格 -->
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-center border-collapse min-w-[780px]">
+              <thead>
+                <tr class="bg-teal-700 text-white text-sm">
+                  <th class="py-4 px-4 font-bold border-r border-teal-600 w-32">時段 (對應腳位)</th>
+                  <th class="py-4 px-3 font-bold border-r border-teal-600">一 (Mon)</th>
+                  <th class="py-4 px-3 font-bold border-r border-teal-600">二 (Tue)</th>
+                  <th class="py-4 px-3 font-bold border-r border-teal-600">三 (Wed)</th>
+                  <th class="py-4 px-3 font-bold border-r border-teal-600">四 (Thu)</th>
+                  <th class="py-4 px-3 font-bold border-r border-teal-600">五 (Fri)</th>
+                  <th class="py-4 px-3 font-bold border-r border-teal-600">六 (Sat)</th>
+                  <th class="py-4 px-3 font-bold">日 (Sun)</th>
+                </tr>
+              </thead>
+              <tbody id="schedule-table-body" class="divide-y divide-slate-200 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 特殊用藥（對應第 4 格 D5） -->
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6">
+          <h3 class="text-base font-bold text-slate-800 mb-3">補充：特殊用藥（可點選「測4(D5)」測試第 4 格 LED）</h3>
+          <div class="flex flex-col sm:flex-row gap-3 mb-4">
+            <input type="text" id="special-med-name" placeholder="藥品名稱（例：睡前助眠藥）" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-teal-500 outline-none text-sm">
+            <input type="text" id="special-med-note" placeholder="服用時機（例：22:00）" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 focus:border-teal-500 outline-none text-sm">
+            <button type="button" onclick="addSpecialMedication()" class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shrink-0 cursor-pointer">+ 新增</button>
+          </div>
+          <div id="special-med-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- 子頁面 4：AI 語音 -->
+      <section id="page-ai-voice" class="sub-page space-y-6">
+        <div class="flex items-center gap-4 bg-white px-6 py-4 rounded-2xl border border-slate-200 shadow-xs">
+          <button type="button" onclick="openSubPage('page-pillbox')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer">
+            <i class="fa-solid fa-arrow-left"></i><span>回關於藥盒</span>
+          </button>
+          <h2 class="text-xl font-black text-slate-800">② AI 親情語音提醒設定</h2>
+        </div>
+        <div class="bg-white rounded-3xl p-7 border border-slate-200 shadow-sm space-y-5">
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="text-sm font-black text-slate-800">選擇語音對象：</label>
+            <select id="voice-target-select" onchange="onVoiceTargetChange()" class="px-4 py-2.5 rounded-xl border-2 border-amber-300 bg-white font-bold text-sm cursor-pointer">
+              <option value="女兒">女兒（溫柔女聲）</option>
+              <option value="兒子">兒子（沉穩男聲）</option>
+              <option value="孫子">孫子（活力男聲）</option>
+              <option value="孫女">孫女（俏皮女聲）</option>
+            </select>
+            <button type="button" onclick="playClonedVoiceFromInput('normal')" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer">▶ 試聽準時提醒</button>
+            <button type="button" onclick="playClonedVoiceFromInput('urgent')" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer">▶ 試聽逾時警告</button>
+            <button type="button" onclick="stopClonedVoice()" class="px-4 py-2.5 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">停止播報</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <textarea id="voice-normal-script" rows="3" class="w-full p-3.5 rounded-xl border border-amber-200 bg-amber-50/40 text-sm">阿嬤早安，現在是吃藥時間，記得打開藥盒吃藥喔！</textarea>
+            <textarea id="voice-urgent-script" rows="3" class="w-full p-3.5 rounded-xl border border-rose-200 bg-rose-50/40 text-sm">阿嬤，已經超過吃藥時間囉！藥盒亮紅燈了，請趕快去吃藥！</textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 子頁面 5：用藥記錄 -->
+      <section id="page-records" class="sub-page space-y-6">
+        <div class="flex items-center gap-4 bg-white px-6 py-4 rounded-2xl border border-slate-200 shadow-xs">
+          <button type="button" onclick="openSubPage('page-pillbox')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm cursor-pointer">
+            <i class="fa-solid fa-arrow-left"></i><span>回關於藥盒</span>
+          </button>
+          <h2 class="text-xl font-black text-slate-800">③ 用藥記錄統計表</h2>
+        </div>
+        <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm space-y-4">
+          <div class="flex gap-2">
+            <button type="button" id="btn-stats-week" onclick="switchRecordStatsRange('week')" class="px-4 py-2 rounded-lg bg-sky-600 text-white font-bold text-xs cursor-pointer">一週統計 (7天)</button>
+            <button type="button" id="btn-stats-month" onclick="switchRecordStatsRange('month')" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 font-bold text-xs cursor-pointer">一個月統計 (30天)</button>
+          </div>
+          <div class="overflow-x-auto rounded-2xl border border-slate-200">
+            <table class="w-full text-sm text-center border-collapse min-w-[640px]">
+              <thead id="record-stats-thead" class="bg-sky-700 text-white text-xs"></thead>
+              <tbody id="record-stats-tbody" class="divide-y divide-slate-200 text-xs"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 子頁面 6：我的帳號 -->
+      <section id="page-account" class="sub-page space-y-6">
+        <div class="max-w-4xl mx-auto bg-white rounded-3xl p-7 border border-slate-200 shadow-sm space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div>
+              <h2 id="account-profile-name" class="text-xl font-black text-slate-800">照護者</h2>
+              <p class="text-xs text-slate-500 mt-0.5">無藍芽模組時，可直接使用 USB 數據線控制 Arduino</p>
+            </div>
+            <button type="button" onclick="logoutToAuth()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer">登出帳號</button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-base font-bold text-slate-800">我照顧的長輩名單</h3>
+            <button type="button" onclick="addSimpleElder()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs cursor-pointer">+ 新增長輩（免藍芽直接建立）</button>
+          </div>
+          <div id="account-elder-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部導覽列 -->
+    <footer class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg">
+      <div class="max-w-md mx-auto h-16 grid grid-cols-2">
+        <button type="button" id="nav-btn-home" onclick="openSubPage('page-home')" class="flex flex-col items-center justify-center gap-1 text-teal-600 font-bold text-xs cursor-pointer">
+          <i class="fa-solid fa-house text-lg"></i><span>首頁</span>
+        </button>
+        <button type="button" id="nav-btn-account" onclick="openSubPage('page-account')" class="flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-teal-600 font-bold text-xs cursor-pointer">
+          <i class="fa-solid fa-user text-lg"></i><span>我的帳號</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 彈窗：放藥時間設定 -->
+  <div id="modal-slot-editor" class="hidden fixed inset-0 z-50 bg-slate-900/60 items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-5">
+      <div class="flex justify-between items-center">
+        <h3 id="slot-modal-title" class="text-lg font-black text-slate-800">設定吃藥時間期限</h3>
+        <button type="button" onclick="closeModal('modal-slot-editor')" class="text-slate-400 hover:text-slate-600 cursor-pointer"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div><label class="block text-xs font-bold mb-1">開始提醒時間</label><input type="time" id="slot-start-time" value="08:00" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"></div>
+        <div><label class="block text-xs font-bold mb-1">最晚用藥期限</label><input type="time" id="slot-end-time" value="08:10" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold"></div>
+      </div>
+      <div class="flex gap-3">
+        <button type="button" onclick="clearSlotTime()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs cursor-pointer">清空此時段</button>
+        <button type="button" onclick="saveSlotTime()" class="flex-1 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm cursor-pointer">儲存用藥期限</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗：逾時警報 -->
+  <div id="modal-missed-alert" class="hidden fixed inset-0 z-50 bg-rose-950/70 items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl border-4 border-rose-500 text-center space-y-5">
+      <div class="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-3xl"><i class="fa-solid fa-bell"></i></div>
+      <h3 class="text-xl font-black text-rose-600">⚠️ 您的長輩尚未用藥，請確認</h3>
+      <p id="missed-alert-detail" class="text-sm text-slate-600"></p>
+      <div class="flex gap-3">
+        <button type="button" onclick="resetPillboxAlert(); closeModal('modal-missed-alert');" class="flex-1 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm cursor-pointer">關閉紅燈與蜂鳴器</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div id="toast-box" class="hidden fixed top-20 right-6 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-lg items-center gap-2">
+    <i class="fa-solid fa-circle-info text-teal-400"></i><span id="toast-text"></span>
+  </div>
+
+  <script>
+    // ==================== 基本狀態與帳號管理 ====================
+    const STORAGE_USERS_KEY = 'pillbox_users_v1';
+    const STORAGE_SESSION_KEY = 'pillbox_session_v1';
+    const STORAGE_REMEMBER_KEY = 'pillbox_remember_me_v1';
+    const STORAGE_ELDERS_PREFIX = 'pillbox_elders_v1_';
+
+    let rememberMeEnabled = localStorage.getItem(STORAGE_REMEMBER_KEY) === 'true';
+    let pendingAuthDraft = { provider: 'email', email: '', password: '', otpCode: '' };
+    let currentCaregiver = null;
+    let eldersData = [];
+    let activeElderIndex = -1;
+    let editingSlot = { period: '早', day: '一' };
+    let activeVoiceRole = '女兒';
+    let activeStatsRange = 'week';
+
+    const voiceProfiles = {
+      '女兒': { pitch: 1.15, rate: 0.96 },
+      '兒子': { pitch: 0.88, rate: 0.95 },
+      '孫子': { pitch: 1.02, rate: 1.04 },
+      '孫女': { pitch: 1.24, rate: 1.02 }
+    };
+
+    const weeklyRecordStats = [
+      { date: '12/08 (一)', morning: '準時 (08:03)', noon: '準時 (12:34)', evening: '準時 (18:05)', due: 3, onTime: 3 },
+      { date: '12/09 (二)', morning: '準時 (08:01)', noon: '準時 (12:38)', evening: '補吃 (18:16)', due: 3, onTime: 2 },
+      { date: '12/10 (三)', morning: '準時 (08:05)', noon: '準時 (12:31)', evening: '準時 (18:02)', due: 3, onTime: 3 },
+      { date: '12/11 (四)', morning: '準時 (08:07)', noon: '漏服', evening: '準時 (18:08)', due: 3, onTime: 2 }
+    ];
+    const monthlyRecordStats = [
+      { period: '第 1 週', due: 21, onTime: 19, late: 1, missed: 1 },
+      { period: '第 2 週', due: 21, onTime: 20, late: 1, missed: 0 },
+      { period: '第 3 週', due: 21, onTime: 18, late: 2, missed: 1 },
+      { period: '第 4 週', due: 27, onTime: 24, late: 2, missed: 1 }
+    ];
+
+    function createDefaultSchedule() {
+      const days = ['一', '二', '三', '四', '五', '六', '日'];
+      const makeRow = (v) => Object.fromEntries(days.map(d => [d, v]));
+      return { '早': makeRow('08:00~08:10'), '午': makeRow('12:00~12:10'), '晚': makeRow('18:00~18:10') };
+    }
+
+    function loadUsers() { try { return JSON.parse(localStorage.getItem(STORAGE_USERS_KEY) || '[]'); } catch { return []; } }
+    function saveUsers(u) { localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(u)); }
+
+    function quickGuestEnter() {
+      currentCaregiver = { name: 'USB 測試照護者', email: 'usb-test@local', phone: '' };
+      enterWorkspace();
+      openSubPage('page-dispense');
+      showToast('已進入 USB 測試模式，請點擊「🔌 連線 Arduino (USB)」');
+    }
+
+    function toggleRememberMe() {
+      rememberMeEnabled = !rememberMeEnabled;
+      localStorage.setItem(STORAGE_REMEMBER_KEY, String(rememberMeEnabled));
+      const icon = document.getElementById('icon-remember-entry');
+      const badge = document.getElementById('badge-remember-entry');
+      if (icon && badge) {
+        icon.className = rememberMeEnabled ? 'fa-solid fa-square-check text-teal-400 text-sm' : 'fa-regular fa-square text-slate-400 text-sm';
+        badge.textContent = rememberMeEnabled ? '已記住' : '未啟用';
+      }
+    }
+
+    function switchAuthStep(step) {
+      ['entry', 'verify', 'terms', 'profile', 'login-existing'].forEach(s => {
+        document.getElementById(`auth-step-${s}`)?.classList.add('hidden');
+      });
+      document.getElementById(`auth-step-${step}`)?.classList.remove('hidden');
+      const map = { entry: '步驟 1 / 4', verify: '步驟 2 / 4', terms: '步驟 3 / 4', profile: '步驟 4 / 4', 'login-existing': '帳號登入' };
+      document.getElementById('auth-step-indicator').textContent = map[step] || '';
+    }
+
+    function startProviderAuth(provider) {
+      const email = prompt(`請輸入您的 ${provider} 電子郵件：`, '');
+      if (!email || !email.includes('@')) return showToast('請輸入有效 Email');
+      const pw = prompt('請設定密碼（至少 6 碼）：', '');
+      if (!pw || pw.length < 6) return showToast('密碼需至少 6 碼');
+      beginVerification(provider, email.trim().toLowerCase(), pw);
+    }
+
+    document.getElementById('email-entry-form').addEventListener('submit', e => {
+      e.preventDefault();
+      beginVerification('email', document.getElementById('entry-email').value.trim().toLowerCase(), document.getElementById('entry-password').value);
+    });
+
+    function beginVerification(provider, email, password) {
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      pendingAuthDraft = { provider, email, password, otpCode: otp };
+      document.getElementById('verify-email-display').textContent = email;
+      document.getElementById('generated-otp-code').textContent = otp;
+      switchAuthStep('verify');
+    }
+
+    function confirmVerificationCode() {
+      if (document.getElementById('verify-otp-input').value.trim() !== pendingAuthDraft.otpCode) {
+        return showToast('驗證碼不正確');
+      }
+      switchAuthStep('terms');
+    }
+
+    function submitTermsAgreement() {
+      if (!document.getElementById('agree-terms-required').checked) return showToast('請先勾選同意條款');
+      document.getElementById('setup-email').value = pendingAuthDraft.email;
+      switchAuthStep('profile');
+    }
+
+    document.getElementById('profile-setup-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const user = {
+        name: document.getElementById('setup-name').value.trim(),
+        phone: document.getElementById('setup-phone').value.trim(),
+        email: document.getElementById('setup-email').value.trim().toLowerCase(),
+        password: pendingAuthDraft.password
+      };
+      const users = loadUsers();
+      users.push(user);
+      saveUsers(users);
+      if (rememberMeEnabled) localStorage.setItem(STORAGE_SESSION_KEY, user.email);
+      currentCaregiver = user;
+      enterWorkspace();
+    });
+
+    document.getElementById('existing-login-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const email = document.getElementById('existing-email').value.trim().toLowerCase();
+      const pw = document.getElementById('existing-password').value;
+      const found = loadUsers().find(u => u.email === email && u.password === pw);
+      if (!found) return showToast('帳號或密碼錯誤');
+      if (rememberMeEnabled) localStorage.setItem(STORAGE_SESSION_KEY, found.email);
+      currentCaregiver = found;
+      enterWorkspace();
+    });
+
+    function switchMainScreen(id) {
+      document.querySelectorAll('.main-screen').forEach(el => el.classList.remove('active-screen'));
+      document.getElementById(id)?.classList.add('active-screen');
+    }
+
+    function openSubPage(pageId) {
+      document.querySelectorAll('.sub-page').forEach(p => p.classList.remove('active-sub'));
+      document.getElementById(pageId)?.classList.add('active-sub');
+      const isAcc = pageId === 'page-account';
+      document.getElementById('nav-btn-home').className = `flex flex-col items-center justify-center gap-1 ${isAcc ? 'text-slate-400' : 'text-teal-600'} font-bold text-xs cursor-pointer`;
+      document.getElementById('nav-btn-account').className = `flex flex-col items-center justify-center gap-1 ${isAcc ? 'text-teal-600' : 'text-slate-400'} font-bold text-xs cursor-pointer`;
+    }
+
+    function enterWorkspace() {
+      document.getElementById('header-caregiver-name').textContent = currentCaregiver.name;
+      document.getElementById('account-profile-name').textContent = currentCaregiver.name;
+      const key = `${STORAGE_ELDERS_PREFIX}${currentCaregiver.email}`;
+      try { eldersData = JSON.parse(localStorage.getItem(key) || '[]'); } catch { eldersData = []; }
+      // 若尚無長輩資料，自動建立一筆預設長輩以便直接測試 USB 排程
+      if (!eldersData.length) {
+        eldersData = [{
+          id: '01', boxId: 'USB-UNO', name: '預設長輩', relation: '家人', age: '75',
+          boxName: '四格智慧藥盒', reminders: [], schedule: createDefaultSchedule(), specialMeds: []
+        }];
+        saveUserElders();
+      }
+      activeElderIndex = 0;
+      switchMainScreen('view-app');
+      openSubPage('page-home');
+      renderAllWorkspaceData();
+    }
+
+    function saveUserElders() {
+      if (!currentCaregiver) return;
+      localStorage.setItem(`${STORAGE_ELDERS_PREFIX}${currentCaregiver.email}`, JSON.stringify(eldersData));
+    }
+
+    function addSimpleElder() {
+      const name = prompt('請輸入長輩名字：', '王奶奶');
+      if (!name) return;
+      const id = String(eldersData.length + 1).padStart(2, '0');
+      eldersData.push({
+        id, boxId: 'USB-UNO', name, relation: '長輩', age: '',
+        boxName: '四格智慧藥盒', reminders: [], schedule: createDefaultSchedule(), specialMeds: []
+      });
+      activeElderIndex = eldersData.length - 1;
+      saveUserElders();
+      renderAllWorkspaceData();
+      showToast(`已新增 #${id} ${name}`);
+    }
+
+    function switchElder(idx) {
+      activeElderIndex = idx;
+      closeAvatarDropdown();
+      renderAllWorkspaceData();
+    }
+
+    function logoutToAuth() {
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+      currentCaregiver = null;
+      switchMainScreen('view-auth');
+      switchAuthStep('entry');
+    }
+
+    function toggleAvatarDropdown(e) { e.stopPropagation(); document.getElementById('avatar-dropdown').classList.toggle('hidden'); }
+    function closeAvatarDropdown() { document.getElementById('avatar-dropdown').classList.add('hidden'); }
+
+    // ==================== 畫面渲染 ====================
+    function renderAllWorkspaceData() {
+      const elder = eldersData[activeElderIndex];
+      if (!elder) return;
+      document.getElementById('current-elder-label').textContent = `照顧對象：#${elder.id} ${elder.name}`;
+      document.getElementById('home-greeting-title').textContent = `目前正在照護：#${elder.id} ${elder.name}`;
+      document.getElementById('home-greeting-subtitle').textContent = `藥盒：${elder.boxName} ｜ 連線模式：USB 數據線 (Arduino UNO)`;
+
+      document.getElementById('elder-switch-list').innerHTML = eldersData.map((it, i) => `
+        <button type="button" onclick="switchElder(${i})" class="w-full text-left px-3 py-2 rounded-xl text-xs font-bold ${i === activeElderIndex ? 'bg-teal-50 text-teal-800' : 'hover:bg-slate-50'} cursor-pointer">
+          #${it.id} ${it.name}
+        </button>
+      `).join('');
+
+      document.getElementById('reminder-scroll-list').innerHTML = elder.reminders.length
+        ? elder.reminders.map(r => `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between text-xs"><b>${r.date} ${r.title}</b><span class="text-slate-400">提醒</span></div>`).join('')
+        : '<div class="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">尚無提醒事件</div>';
+
+      const days = ['一', '二', '三', '四', '五', '六', '日'];
+      const pinLabel = { '早': '早 (D2)', '午': '午 (D3)', '晚': '晚 (D4)' };
+      document.getElementById('schedule-table-body').innerHTML = ['早', '午', '晚'].map(p => `
+        <tr>
+          <td class="py-4 px-3 font-black text-slate-700 bg-slate-50 border-r border-slate-200">${pinLabel[p]}</td>
+          ${days.map(d => {
+            const val = elder.schedule[p][d];
+            return `<td onclick="openSlotEditor('${p}','${d}')" class="p-2 border-r border-slate-200 hover:bg-teal-50 cursor-pointer">
+              ${val ? `<div class="py-2 px-1 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 font-bold text-xs">${val}</div>` : `<div class="py-2 text-slate-300 text-xs">+ 設定</div>`}
+            </td>`;
+          }).join('')}
+        </tr>
+      `).join('');
+
+      document.getElementById('special-med-list').innerHTML = elder.specialMeds.map((m, i) => `
+        <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200 flex justify-between items-center text-xs">
+          <div><b>${m.name}</b> <span class="text-slate-500">(${m.note})</span></div>
+          <button type="button" onclick="elder.specialMeds.splice(${i},1);saveUserElders();renderAllWorkspaceData();" class="text-rose-500 cursor-pointer">刪除</button>
+        </div>
+      `).join('');
+
+      document.getElementById('account-elder-cards').innerHTML = eldersData.map((it, i) => `
+        <div class="p-4 rounded-2xl border ${i === activeElderIndex ? 'border-teal-500 bg-teal-50/40' : 'border-slate-200'} flex justify-between items-center">
+          <div><div class="font-black">#${it.id} ${it.name}</div><div class="text-xs text-slate-500">${it.boxName}</div></div>
+          <button type="button" onclick="switchElder(${i});openSubPage('page-dispense');" class="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-bold cursor-pointer">切換並設定</button>
+        </div>
+      `).join('');
+
+      renderRecordStatsTable();
+    }
+
+    function openSlotEditor(period, day) {
+      editingSlot = { period, day };
+      const val = eldersData[activeElderIndex].schedule[period][day] || '08:00~08:10';
+      const [s, e] = val.split('~');
+      document.getElementById('slot-modal-title').textContent = `設定星期${day}（${period}）吃藥時間`;
+      document.getElementById('slot-start-time').value = s || '08:00';
+      document.getElementById('slot-end-time').value = e || '08:10';
+      openModal('modal-slot-editor');
+    }
+    function saveSlotTime() {
+      const s = document.getElementById('slot-start-time').value;
+      const e = document.getElementById('slot-end-time').value;
+      if (s && e) {
+        eldersData[activeElderIndex].schedule[editingSlot.period][editingSlot.day] = `${s}~${e}`;
+        saveUserElders();
+        renderAllWorkspaceData();
+        closeModal('modal-slot-editor');
+        showToast(`已儲存：${s}~${e}`);
+      }
+    }
+    function clearSlotTime() {
+      eldersData[activeElderIndex].schedule[editingSlot.period][editingSlot.day] = '';
+      saveUserElders();
+      renderAllWorkspaceData();
+      closeModal('modal-slot-editor');
+    }
+    function addSpecialMedication() {
+      const n = document.getElementById('special-med-name').value.trim();
+      const note = document.getElementById('special-med-note').value.trim() || '備註';
+      if (!n) return;
+      eldersData[activeElderIndex].specialMeds.push({ name: n, note });
+      document.getElementById('special-med-name').value = '';
+      document.getElementById('special-med-note').value = '';
+      saveUserElders();
+      renderAllWorkspaceData();
+    }
+    function addNewReminderPrompt() {
+      const date = prompt('回診日期（例：4/12）：', '4/12');
+      const title = prompt('事件名稱（例：回診）：', '回診');
+      if (date && title) {
+        eldersData[activeElderIndex].reminders.unshift({ date, title });
+        saveUserElders();
+        renderAllWorkspaceData();
+      }
+    }
+
+    function triggerMissedDoseAlert() {
+      const elder = eldersData[activeElderIndex];
+      document.getElementById('pillbox-led-indicator').className = 'w-12 h-12 rounded-2xl pillbox-red-led text-white flex items-center justify-center shrink-0';
+      document.getElementById('pillbox-led-status-text').innerHTML = '<span class="text-rose-600">⚠️ 逾時未開盒！藥盒亮紅燈警報中</span>';
+      document.getElementById('reset-led-btn').classList.remove('hidden');
+      document.getElementById('missed-alert-detail').innerHTML = `#${elder.id} ${elder.name} 尚未開盒吃藥！Arduino 已啟動 LED 與蜂鳴器提醒。`;
+      openModal('modal-missed-alert');
+      sendArduinoCmd('1'); // 連動 Arduino 亮第 1 格 + 蜂鳴器響
+    }
+    function resetPillboxAlert() {
+      document.getElementById('pillbox-led-indicator').className = 'w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm';
+      document.getElementById('pillbox-led-status-text').textContent = '藥盒燈號狀態：正常待命（綠燈）';
+      document.getElementById('reset-led-btn').classList.add('hidden');
+      sendArduinoCmd('0'); // 連動 Arduino 關閉 LED 與蜂鳴器
+    }
+
+    function onVoiceTargetChange() { activeVoiceRole = document.getElementById('voice-target-select').value; }
+    function playClonedVoiceFromInput(type) {
+      const text = type === 'urgent' ? document.getElementById('voice-urgent-script').value : document.getElementById('voice-normal-script').value;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-TW';
+        u.pitch = voiceProfiles[activeVoiceRole].pitch;
+        u.rate = voiceProfiles[activeVoiceRole].rate;
+        window.speechSynthesis.speak(u);
+      }
+    }
+    function stopClonedVoice() { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+
+    function switchRecordStatsRange(r) { activeStatsRange = r; renderRecordStatsTable(); }
+    function renderRecordStatsTable() {
+      const thead = document.getElementById('record-stats-thead');
+      const tbody = document.getElementById('record-stats-tbody');
+      if (activeStatsRange === 'week') {
+        thead.innerHTML = '<tr><th class="p-3">日期</th><th class="p-3">早</th><th class="p-3">午</th><th class="p-3">晚</th></tr>';
+        tbody.innerHTML = weeklyRecordStats.map(r => `<tr><td class="p-3 font-bold">${r.date}</td><td class="p-3">${r.morning}</td><td class="p-3">${r.noon}</td><td class="p-3">${r.evening}</td></tr>`).join('');
+      } else {
+        thead.innerHTML = '<tr><th class="p-3">週期</th><th class="p-3">應服</th><th class="p-3">準時</th><th class="p-3">補吃/漏服</th></tr>';
+        tbody.innerHTML = monthlyRecordStats.map(r => `<tr><td class="p-3 font-bold">${r.period}</td><td class="p-3">${r.due}</td><td class="p-3">${r.onTime}</td><td class="p-3">${r.late}/${r.missed}</td></tr>`).join('');
+      }
+    }
+
+    function openModal(id) { const m = document.getElementById(id); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } }
+    function closeModal(id) { const m = document.getElementById(id); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-text').textContent = msg;
+      box.classList.remove('hidden'); box.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { box.classList.add('hidden'); box.classList.remove('flex'); }, 2800);
+    }
+
+    // ==================== Arduino UNO Web Serial API (USB 數據線直連) ====================
+    let arduinoPort = null;
+    let arduinoWriter = null;
+    let lastTriggeredKey = '';
+
+    async function toggleArduinoSerial() {
+      const btn = document.getElementById('btn-arduino-connect');
+      if (arduinoPort) {
+        try {
+          if (arduinoWriter) { arduinoWriter.releaseLock(); arduinoWriter = null; }
+          await arduinoPort.close();
+        } catch (e) {}
+        arduinoPort = null;
+        if (btn) {
+          btn.textContent = '🔌 連線 Arduino (USB)';
+          btn.className = 'px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-xs cursor-pointer';
+        }
+        return showToast('已中斷 Arduino USB 連線');
+      }
+      if (!('serial' in navigator)) {
+        return alert('請使用電腦版的 Google Chrome 或 Microsoft Edge 開啟此網頁以支援 USB 連線！');
+      }
+      try {
+        arduinoPort = await navigator.serial.requestPort();
+        await arduinoPort.open({ baudRate: 9600 });
+        arduinoWriter = arduinoPort.writable.getWriter();
+        if (btn) {
+          btn.textContent = '✅ Arduino 已連線（點擊中斷）';
+          btn.className = 'px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer';
+        }
+        showToast('已成功透過 USB 數據線連線 Arduino UNO！');
+      } catch (err) {
+        showToast('連線取消或失敗（請確認已關閉 Arduino IDE 序列埠監控視窗）');
+        arduinoPort = null;
+        arduinoWriter = null;
+      }
+    }
+
+    async function sendArduinoCmd(cmd) {
+      if (!arduinoWriter) return showToast('請先點擊「🔌 連線 Arduino (USB)」');
+      try {
+        await arduinoWriter.write(new TextEncoder().encode(String(cmd)));
+        if (cmd === '0') showToast('已關閉 LED 與蜂鳴器');
+        else showToast(`已觸發第 ${cmd} 格藥盒 (LED D${Number(cmd) + 1} + 蜂鳴器)`);
+      } catch (e) {
+        showToast('傳送失敗，請重新連線 USB');
+      }
+    }
+
+    // 每秒更新時鐘並比對排程表自動觸發 Arduino
+    setInterval(() => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const currentHM = `${hh}:${mm}`;
+      const clockEl = document.getElementById('home-live-clock');
+      if (clockEl) clockEl.textContent = currentHM;
+
+      if (!arduinoWriter || activeElderIndex < 0) return;
+      const elder = eldersData[activeElderIndex];
+      if (!elder || !elder.schedule) return;
+
+      const todayKey = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
+      const periodToBox = { '早': '1', '午': '2', '晚': '3' };
+      Object.entries(periodToBox).forEach(([period, boxNum]) => {
+        const rangeStr = elder.schedule[period]?.[todayKey] || '';
+        const startHM = rangeStr.split('~')[0]?.trim();
+        const triggerKey = `${todayKey}_${period}_${currentHM}`;
+        if (startHM && startHM === currentHM && lastTriggeredKey !== triggerKey) {
+          lastTriggeredKey = triggerKey;
+          sendArduinoCmd(boxNum);
+        }
+      });
+    }, 1000);
+
+    // 初始化
+    (function init() {
+      const saved = localStorage.getItem(STORAGE_SESSION_KEY);
+      const user = loadUsers().find(u => u.email === saved);
+      if (rememberMeEnabled && user) {
+        currentCaregiver = user;
+        enterWorkspace();
+      } else {
+        switchMainScreen('view-auth');
+        switchAuthStep('entry');
+      }
+    })();
+  </script>
+</body>
+</html>
